@@ -10,8 +10,46 @@ const double _kLabelW = 54;
 class AvailabilityHeatmap extends StatelessWidget {
   final RoomModel room;
   final RoomResult result;
+  final List<RoomAvailability> availabilities;
+  final List<RoomMember> members;
 
-  const AvailabilityHeatmap({super.key, required this.room, required this.result});
+  const AvailabilityHeatmap({
+    super.key,
+    required this.room,
+    required this.result,
+    required this.availabilities,
+    required this.members,
+  });
+
+  void _onCellTap(BuildContext context, int idx) {
+    final dt = AppDateUtils.slotIndexToDateTime(
+      room.dateStart,
+      room.dayStartHour,
+      room.slotMinutes,
+      idx,
+      dayEndHour: room.dayEndHour,
+    );
+    final endDt = dt.add(Duration(minutes: room.slotMinutes));
+
+    final availableUids = availabilities
+        .where((a) => idx < a.slots.length && a.slots[idx])
+        .map((a) => a.uid)
+        .toSet();
+    final availableMembers =
+        members.where((m) => availableUids.contains(m.uid)).toList();
+
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (_) => _SlotMembersSheet(
+        startTime: dt,
+        endTime: endDt,
+        members: availableMembers,
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -21,7 +59,7 @@ class AvailabilityHeatmap extends StatelessWidget {
     final maxCount = result.countPerSlot.isEmpty
         ? 1
         : result.countPerSlot.reduce((a, b) => a > b ? a : b);
-    final weekdays = ['일', '월', '화', '수', '목', '금', '토'];
+    const weekdays = ['일', '월', '화', '수', '목', '금', '토'];
 
     return Padding(
       padding: const EdgeInsets.all(16),
@@ -76,7 +114,9 @@ class AvailabilityHeatmap extends StatelessWidget {
                               style: TextStyle(
                                 fontSize: 9,
                                 color: isWeekend ? Colors.red : Colors.grey,
-                                fontWeight: isWeekend ? FontWeight.bold : FontWeight.normal,
+                                fontWeight: isWeekend
+                                    ? FontWeight.bold
+                                    : FontWeight.normal,
                               ),
                               textAlign: TextAlign.center,
                             ),
@@ -98,7 +138,6 @@ class AvailabilityHeatmap extends StatelessWidget {
                   return Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
-                      // 시간 레이블 (정각만)
                       SizedBox(
                         width: _kLabelW,
                         height: _kCellH + 2,
@@ -118,7 +157,6 @@ class AvailabilityHeatmap extends StatelessWidget {
                               )
                             : null,
                       ),
-                      // 날짜별 셀
                       ...List.generate(days, (d) {
                         final idx = d * slotsPerDay + s;
                         final count = idx < result.countPerSlot.length
@@ -129,6 +167,9 @@ class AvailabilityHeatmap extends StatelessWidget {
                           count: count,
                           maxCount: maxCount,
                           isBest: isBest,
+                          onTap: count > 0
+                              ? () => _onCellTap(context, idx)
+                              : null,
                         );
                       }),
                     ],
@@ -143,20 +184,24 @@ class AvailabilityHeatmap extends StatelessWidget {
   }
 }
 
+// ─── Heat Cell ─────────────────────────────────────────────────
+
 class _HeatCell extends StatelessWidget {
   final int count;
   final int maxCount;
   final bool isBest;
+  final VoidCallback? onTap;
 
   const _HeatCell({
     required this.count,
     required this.maxCount,
     required this.isBest,
+    this.onTap,
   });
 
   Color _cellColor() {
     if (count == 0) return const Color(0xFFEEEEEE);
-    if (isBest) return const Color(0xFFFFD54F); // amber — best
+    if (isBest) return const Color(0xFFFFD54F);
     final ratio = maxCount > 1 ? (count - 1) / (maxCount - 1) : 1.0;
     return Color.lerp(const Color(0xFFBBDEFB), AppTheme.primary, ratio)!;
   }
@@ -167,29 +212,34 @@ class _HeatCell extends StatelessWidget {
     final ratio = maxCount > 1 ? (count - 1) / (maxCount - 1) : 1.0;
     final textWhite = count > 0 && !isBest && ratio > 0.55;
 
-    return Container(
-      width: _kCellW,
-      height: _kCellH,
-      margin: const EdgeInsets.all(1),
-      decoration: BoxDecoration(
-        color: color,
-        borderRadius: BorderRadius.circular(5),
-      ),
-      child: count > 0
-          ? Center(
-              child: Text(
-                '$count',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: textWhite ? Colors.white : Colors.black87,
-                  fontWeight: FontWeight.bold,
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: _kCellW,
+        height: _kCellH,
+        margin: const EdgeInsets.all(1),
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(5),
+        ),
+        child: count > 0
+            ? Center(
+                child: Text(
+                  '$count',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: textWhite ? Colors.white : Colors.black87,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
-              ),
-            )
-          : null,
+              )
+            : null,
+      ),
     );
   }
 }
+
+// ─── Legend ────────────────────────────────────────────────────
 
 class _Legend extends StatelessWidget {
   final int maxCount;
@@ -215,7 +265,8 @@ class _Legend extends StatelessWidget {
           );
         }),
         const SizedBox(width: 4),
-        Text('$maxCount명', style: const TextStyle(fontSize: 10, color: Colors.grey)),
+        Text('$maxCount명',
+            style: const TextStyle(fontSize: 10, color: Colors.grey)),
         const SizedBox(width: 8),
         Container(
           width: 14,
@@ -236,6 +287,8 @@ class _Legend extends StatelessWidget {
   }
 }
 
+// ─── Best Slot Banner ──────────────────────────────────────────
+
 /// 연속된 best 슬롯을 시간 구간으로 병합 (최대 3개 반환)
 List<String> _bestSlotRanges(RoomModel room, List<int> bestSlots) {
   if (bestSlots.isEmpty) return [];
@@ -249,7 +302,6 @@ List<String> _bestSlotRanges(RoomModel room, List<int> bestSlots) {
         dayEndHour: room.dayEndHour,
       );
 
-  // 자정(24:00)은 "00:00" 대신 "24:00"으로 표시
   String fmtEnd(DateTime dt) =>
       (dt.hour == 0 && dt.minute == 0) ? '24:00' : AppDateUtils.formatTime(dt);
 
@@ -269,7 +321,6 @@ List<String> _bestSlotRanges(RoomModel room, List<int> bestSlots) {
   for (int i = 1; i < sorted.length; i++) {
     final prev = sorted[i - 1];
     final curr = sorted[i];
-    // 같은 날, 바로 다음 슬롯이면 병합
     if (curr == prev + 1 && curr ~/ slotsPerDay == prev ~/ slotsPerDay) {
       re = curr;
     } else {
@@ -324,6 +375,88 @@ class _BestSlotBanner extends StatelessWidget {
                 child: Text('• $t', style: const TextStyle(fontSize: 13)),
               )),
         ],
+      ),
+    );
+  }
+}
+
+// ─── Slot Members Sheet ────────────────────────────────────────
+
+class _SlotMembersSheet extends StatelessWidget {
+  final DateTime startTime;
+  final DateTime endTime;
+  final List<RoomMember> members;
+
+  const _SlotMembersSheet({
+    required this.startTime,
+    required this.endTime,
+    required this.members,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final endStr = (endTime.hour == 0 && endTime.minute == 0)
+        ? '24:00'
+        : AppDateUtils.formatTime(endTime);
+
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 36,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 12),
+                decoration: BoxDecoration(
+                  color: Colors.grey[300],
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            Text(
+              '${AppDateUtils.displayDate(startTime)}  '
+              '${AppDateUtils.formatTime(startTime)} ~ $endStr',
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '${members.length}명 가능',
+              style: TextStyle(color: Colors.grey[600], fontSize: 13),
+            ),
+            const SizedBox(height: 12),
+            if (members.isEmpty)
+              Text('가능한 멤버가 없어요',
+                  style: TextStyle(color: Colors.grey[500]))
+            else
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: members
+                    .map((m) => Chip(
+                          avatar: CircleAvatar(
+                            backgroundImage: m.photoUrl != null
+                                ? NetworkImage(m.photoUrl!)
+                                : null,
+                            child: m.photoUrl == null
+                                ? const Icon(Icons.person, size: 14)
+                                : null,
+                          ),
+                          label: Text(m.displayName,
+                              style: const TextStyle(fontSize: 13)),
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
+                          padding:
+                              const EdgeInsets.symmetric(horizontal: 4),
+                        ))
+                    .toList(),
+              ),
+            const SizedBox(height: 8),
+          ],
+        ),
       ),
     );
   }

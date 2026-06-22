@@ -45,7 +45,28 @@ class RoomRepository {
     return RoomModel.fromFirestore(doc);
   }
 
-  Future<void> deleteRoom(String roomId) => _rooms.doc(roomId).delete();
+  Future<void> deleteRoom(String roomId) async {
+    final batch = _firestore.batch();
+    // 서브컬렉션 삭제 후 방 문서 삭제
+    for (final col in [AppConstants.membersCol, AppConstants.availabilityCol]) {
+      final snap = await _rooms.doc(roomId).collection(col).get();
+      for (final doc in snap.docs) {
+        batch.delete(doc.reference);
+      }
+    }
+    batch.delete(_rooms.doc(roomId));
+    await batch.commit();
+  }
+
+  Future<void> leaveRoom({required String roomId, required String uid}) async {
+    final batch = _firestore.batch();
+    batch.delete(_rooms.doc(roomId).collection(AppConstants.membersCol).doc(uid));
+    batch.delete(_rooms.doc(roomId).collection(AppConstants.availabilityCol).doc(uid));
+    batch.update(_rooms.doc(roomId), {
+      'memberUids': FieldValue.arrayRemove([uid]),
+    });
+    await batch.commit();
+  }
 
   // ─── Members ─────────────────────────────────────────────────
   Future<void> joinRoom({

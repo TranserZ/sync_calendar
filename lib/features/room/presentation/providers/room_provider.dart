@@ -77,6 +77,11 @@ class RoomNotifier extends Notifier<void> {
   RoomRepository get _repo => ref.read(roomRepositoryProvider);
   String get _uid => ref.read(currentUserProvider)!.uid;
 
+  Future<void> leaveRoom(String roomId) =>
+      _repo.leaveRoom(roomId: roomId, uid: _uid);
+
+  Future<void> deleteRoom(String roomId) => _repo.deleteRoom(roomId);
+
   Future<String> createRoom({
     required String name,
     required DateTime dateStart,

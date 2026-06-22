@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,6 +6,8 @@ import '../../../../data/models/room_model.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/date_utils.dart';
 import '../widgets/availability_heatmap.dart';
+import '../../../auth/presentation/providers/auth_provider.dart';
+import 'room_availability_edit_screen.dart';
 
 class RoomDetailScreen extends ConsumerWidget {
   final String roomId;
@@ -17,7 +18,8 @@ class RoomDetailScreen extends ConsumerWidget {
     final roomAsync = ref.watch(roomProvider(roomId));
 
     return roomAsync.when(
-      loading: () => const Scaffold(body: Center(child: CircularProgressIndicator())),
+      loading: () =>
+          const Scaffold(body: Center(child: CircularProgressIndicator())),
       error: (e, _) => Scaffold(body: Center(child: Text('오류: $e'))),
       data: (room) {
         if (room == null) {
@@ -38,27 +40,73 @@ class _RoomDetailBody extends ConsumerStatefulWidget {
 }
 
 class _RoomDetailBodyState extends ConsumerState<_RoomDetailBody> {
-  Timer? _refreshTimer;
-
   @override
   void initState() {
     super.initState();
+    // 화면 진입 시 내 가능 시간을 한 번만 업로드 (Firestore 스트림이 이후 변경 사항 반영)
     Future.microtask(() {
       if (mounted) {
-        ref.read(roomNotifierProvider.notifier).refreshMyAvailability(widget.room.id);
-      }
-    });
-    _refreshTimer = Timer.periodic(const Duration(seconds: 3), (_) {
-      if (mounted) {
-        ref.read(roomNotifierProvider.notifier).refreshMyAvailability(widget.room.id);
+        ref
+            .read(roomNotifierProvider.notifier)
+            .refreshMyAvailability(widget.room.id);
       }
     });
   }
 
-  @override
-  void dispose() {
-    _refreshTimer?.cancel();
-    super.dispose();
+  Future<void> _onMenuSelected(String value) async {
+    final room = widget.room;
+    final notifier = ref.read(roomNotifierProvider.notifier);
+    // context를 async gap 이전에 캡처
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+
+    switch (value) {
+      case 'edit':
+        navigator.push(
+          MaterialPageRoute(
+            builder: (_) => RoomAvailabilityEditScreen(room: room),
+          ),
+        );
+
+      case 'refresh':
+        await notifier.refreshMyAvailability(room.id);
+        if (!mounted) return;
+        messenger.showSnackBar(
+          const SnackBar(content: Text('내 가능 시간이 업데이트됐어요')),
+        );
+
+      case 'leave':
+        final ok = await _confirmDialog('방 나가기', '방에서 나가면 내 가능 시간 데이터도 삭제됩니다.\n나가시겠어요?');
+        if (!ok || !mounted) return;
+        await notifier.leaveRoom(room.id);
+        if (mounted) navigator.pop();
+
+      case 'delete':
+        final ok = await _confirmDialog('방 삭제', '방을 삭제하면 모든 멤버 데이터가 삭제됩니다.\n정말 삭제하시겠어요?');
+        if (!ok || !mounted) return;
+        await notifier.deleteRoom(room.id);
+        if (mounted) navigator.pop();
+    }
+  }
+
+  Future<bool> _confirmDialog(String title, String content) async {
+    return await showDialog<bool>(
+          context: context,
+          builder: (_) => AlertDialog(
+            title: Text(title),
+            content: Text(content),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(context, false),
+                  child: const Text('취소')),
+              TextButton(
+                  onPressed: () => Navigator.pop(context, true),
+                  child: Text(title,
+                      style: const TextStyle(color: Colors.red))),
+            ],
+          ),
+        ) ??
+        false;
   }
 
   @override
@@ -66,39 +114,63 @@ class _RoomDetailBodyState extends ConsumerState<_RoomDetailBody> {
     final room = widget.room;
     final membersAsync = ref.watch(roomMembersProvider(room.id));
     final resultAsync = ref.watch(roomResultProvider(room.id));
+    final availabilitiesAsync = ref.watch(roomAvailabilityProvider(room.id));
+    final currentUid = ref.watch(currentUserProvider)?.uid ?? '';
+    final isOwner = room.ownerUid == currentUid;
 
     return Scaffold(
       appBar: AppBar(
         title: Text(room.name),
         actions: [
-          // 초대 코드 공유
           IconButton(
             icon: const Icon(Icons.share),
             onPressed: () => _shareRoom(context, room.id),
           ),
-          // 내 가용시간 새로고침
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            tooltip: '내 가능 시간 업데이트',
-            onPressed: () async {
-              await ref.read(roomNotifierProvider.notifier).refreshMyAvailability(room.id);
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('내 가능 시간이 업데이트됐어요')),
-                );
-              }
-            },
+          PopupMenuButton<String>(
+            onSelected: _onMenuSelected,
+            itemBuilder: (_) => [
+              const PopupMenuItem(
+                value: 'edit',
+                child: ListTile(
+                  leading: Icon(Icons.edit_calendar),
+                  title: Text('내 가능 시간 편집'),
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ),
+              const PopupMenuItem(
+                value: 'refresh',
+                child: ListTile(
+                  leading: Icon(Icons.sync),
+                  title: Text('내 가능 시간 새로고침'),
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ),
+              const PopupMenuDivider(),
+              PopupMenuItem(
+                value: isOwner ? 'delete' : 'leave',
+                child: ListTile(
+                  leading: Icon(
+                    isOwner ? Icons.delete_forever : Icons.exit_to_app,
+                    color: Colors.red,
+                  ),
+                  title: Text(
+                    isOwner ? '방 삭제' : '방 나가기',
+                    style: const TextStyle(color: Colors.red),
+                  ),
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ),
+            ],
           ),
         ],
       ),
       body: CustomScrollView(
         slivers: [
-          // 방 정보 헤더
-          SliverToBoxAdapter(
-            child: _RoomInfoCard(room: room),
-          ),
+          SliverToBoxAdapter(child: _RoomInfoCard(room: room)),
 
-          // 멤버 목록
           SliverToBoxAdapter(
             child: membersAsync.when(
               loading: () => const SizedBox.shrink(),
@@ -107,7 +179,6 @@ class _RoomDetailBodyState extends ConsumerState<_RoomDetailBody> {
             ),
           ),
 
-          // 히트맵 (이슈5: 안드로이드 하단 바에 가려지지 않도록 SafeArea 패딩 포함)
           SliverToBoxAdapter(
             child: resultAsync.when(
               loading: () => const Padding(
@@ -128,12 +199,16 @@ class _RoomDetailBodyState extends ConsumerState<_RoomDetailBody> {
                     ),
                   );
                 }
-                return AvailabilityHeatmap(room: room, result: result);
+                return AvailabilityHeatmap(
+                  room: room,
+                  result: result,
+                  availabilities: availabilitiesAsync.value ?? [],
+                  members: membersAsync.value ?? [],
+                );
               },
             ),
           ),
 
-          // 안드로이드 내비게이션 바 높이만큼 하단 여백
           SliverToBoxAdapter(
             child: SizedBox(
               height: MediaQuery.of(context).padding.bottom + 24,
@@ -234,10 +309,12 @@ class _MembersSection extends StatelessWidget {
             children: members
                 .map((m) => Chip(
                       avatar: CircleAvatar(
-                        backgroundImage:
-                            m.photoUrl != null ? NetworkImage(m.photoUrl!) : null,
-                        child:
-                            m.photoUrl == null ? const Icon(Icons.person, size: 16) : null,
+                        backgroundImage: m.photoUrl != null
+                            ? NetworkImage(m.photoUrl!)
+                            : null,
+                        child: m.photoUrl == null
+                            ? const Icon(Icons.person, size: 16)
+                            : null,
                       ),
                       label: Text(m.displayName),
                     ))

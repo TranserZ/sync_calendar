@@ -49,6 +49,10 @@ android/app/google-services.json
 ios/Runner/GoogleService-Info.plist
 lib/firebase_options.dart
 
+# 앱 서명 (비밀번호 포함 — 절대 커밋 금지)
+android/key.properties
+android/app/upload-keystore.jks
+
 # 빌드 아티팩트 / 로그
 build_log.txt
 android/build/
