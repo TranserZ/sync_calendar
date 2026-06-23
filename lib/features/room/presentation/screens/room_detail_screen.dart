@@ -40,18 +40,7 @@ class _RoomDetailBody extends ConsumerStatefulWidget {
 }
 
 class _RoomDetailBodyState extends ConsumerState<_RoomDetailBody> {
-  @override
-  void initState() {
-    super.initState();
-    // 화면 진입 시 내 가능 시간을 한 번만 업로드 (Firestore 스트림이 이후 변경 사항 반영)
-    Future.microtask(() {
-      if (mounted) {
-        ref
-            .read(roomNotifierProvider.notifier)
-            .refreshMyAvailability(widget.room.id);
-      }
-    });
-  }
+  bool _checkedFirstEntry = false;
 
   Future<void> _onMenuSelected(String value) async {
     final room = widget.room;
@@ -76,12 +65,16 @@ class _RoomDetailBodyState extends ConsumerState<_RoomDetailBody> {
         );
 
       case 'leave':
+        // 첫진입 감지 차단: 스트림 업데이트로 인해 편집 화면이 잘못 push되는 것 방지
+        _checkedFirstEntry = true;
         final ok = await _confirmDialog('방 나가기', '방에서 나가면 내 가능 시간 데이터도 삭제됩니다.\n나가시겠어요?');
         if (!ok || !mounted) return;
         await notifier.leaveRoom(room.id);
         if (mounted) navigator.pop();
 
       case 'delete':
+        // 첫진입 감지 차단: 삭제 직후 스트림이 빈 목록을 emit해도 편집 화면 push 안 됨
+        _checkedFirstEntry = true;
         final ok = await _confirmDialog('방 삭제', '방을 삭제하면 모든 멤버 데이터가 삭제됩니다.\n정말 삭제하시겠어요?');
         if (!ok || !mounted) return;
         await notifier.deleteRoom(room.id);
@@ -117,6 +110,27 @@ class _RoomDetailBodyState extends ConsumerState<_RoomDetailBody> {
     final availabilitiesAsync = ref.watch(roomAvailabilityProvider(room.id));
     final currentUid = ref.watch(currentUserProvider)?.uid ?? '';
     final isOwner = room.ownerUid == currentUid;
+
+    // 첫진입 감지: availability doc이 없으면 편집 화면으로 자동 이동
+    ref.listen(roomAvailabilityProvider(room.id), (_, next) {
+      if (_checkedFirstEntry) return;
+      next.whenData((list) {
+        _checkedFirstEntry = true;
+        final hasMySlots = list.any((a) => a.uid == currentUid);
+        if (!hasMySlots && mounted) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => RoomAvailabilityEditScreen(room: room),
+                ),
+              );
+            }
+          });
+        }
+      });
+    });
 
     return Scaffold(
       appBar: AppBar(

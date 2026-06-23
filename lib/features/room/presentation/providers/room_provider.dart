@@ -112,9 +112,6 @@ class RoomNotifier extends Notifier<void> {
       photoUrl: user.photoURL,
     );
 
-    // 내 가용 슬롯 자동 계산 후 업로드
-    await _uploadMyAvailability(room);
-
     return room.id;
   }
 
@@ -126,8 +123,7 @@ class RoomNotifier extends Notifier<void> {
       displayName: user.displayName ?? '이름 없음',
       photoUrl: user.photoURL,
     );
-    final room = await _repo.getRoom(roomId);
-    if (room != null) await _uploadMyAvailability(room);
+    // availability는 사용자가 직접 편집 화면에서 설정 (첫진입 감지 흐름)
   }
 
   Future<void> refreshMyAvailability(String roomId) async {
@@ -188,6 +184,12 @@ class RoomNotifier extends Notifier<void> {
 
   Future<void> saveManualSlots(String roomId, List<bool> slots) async {
     await _repo.saveAvailability(roomId, _uid, slots);
+  }
+
+  /// 캘린더 일정 기반으로 슬롯 계산 (업로드 없음 — 편집 화면 초기값용)
+  List<bool> computeSlots(RoomModel room) {
+    final events = ref.read(eventsStreamProvider).value ?? [];
+    return _computeSlots(room, events);
   }
 }
 

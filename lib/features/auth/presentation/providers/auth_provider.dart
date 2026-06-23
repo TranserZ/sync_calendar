@@ -2,6 +2,18 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
+/// Stores an invite code entered on the login screen before authentication.
+/// Phase 3 will consume this in CalendarScreen to auto-navigate to RoomJoinScreen.
+class PendingRoomCodeNotifier extends Notifier<String?> {
+  @override
+  String? build() => null;
+  void set(String? code) => state = code;
+  void clear() => state = null;
+}
+
+final pendingRoomCodeProvider =
+    NotifierProvider<PendingRoomCodeNotifier, String?>(PendingRoomCodeNotifier.new);
+
 final authStateProvider = StreamProvider<User?>((ref) {
   return FirebaseAuth.instance.authStateChanges();
 });

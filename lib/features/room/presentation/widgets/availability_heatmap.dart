@@ -1,11 +1,14 @@
+import 'dart:math';
 import 'package:flutter/material.dart';
 import '../../../../data/models/room_model.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/date_utils.dart';
 
-const double _kCellW = 46;
-const double _kCellH = 30;
+const double _kCellW  = 46;
+const double _kCellH  = 30;
 const double _kLabelW = 54;
+
+const List<String> _weekdays = ['일', '월', '화', '수', '목', '금', '토'];
 
 class AvailabilityHeatmap extends StatelessWidget {
   final RoomModel room;
@@ -23,14 +26,10 @@ class AvailabilityHeatmap extends StatelessWidget {
 
   void _onCellTap(BuildContext context, int idx) {
     final dt = AppDateUtils.slotIndexToDateTime(
-      room.dateStart,
-      room.dayStartHour,
-      room.slotMinutes,
-      idx,
+      room.dateStart, room.dayStartHour, room.slotMinutes, idx,
       dayEndHour: room.dayEndHour,
     );
     final endDt = dt.add(Duration(minutes: room.slotMinutes));
-
     final availableUids = availabilities
         .where((a) => idx < a.slots.length && a.slots[idx])
         .map((a) => a.uid)
@@ -40,8 +39,9 @@ class AvailabilityHeatmap extends StatelessWidget {
 
     showModalBottomSheet(
       context: context,
+      backgroundColor: AppTheme.cream,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (_) => _SlotMembersSheet(
         startTime: dt,
@@ -49,6 +49,17 @@ class AvailabilityHeatmap extends StatelessWidget {
         members: availableMembers,
       ),
     );
+  }
+
+  /// best slot에서 가능한 멤버 목록
+  List<RoomMember> _bestMembers() {
+    if (result.bestSlots.isEmpty) return [];
+    final idx = result.bestSlots.first;
+    final uids = availabilities
+        .where((a) => idx < a.slots.length && a.slots[idx])
+        .map((a) => a.uid)
+        .toSet();
+    return members.where((m) => uids.contains(m.uid)).toList();
   }
 
   @override
@@ -59,31 +70,40 @@ class AvailabilityHeatmap extends StatelessWidget {
     final maxCount = result.countPerSlot.isEmpty
         ? 1
         : result.countPerSlot.reduce((a, b) => a > b ? a : b);
-    const weekdays = ['일', '월', '화', '수', '목', '금', '토'];
 
     return Padding(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // 제목 + 범례
+          // ── 제목 + 범례 ────────────────────────────────────
           Row(
             children: [
-              const Text('가능 시간 히트맵',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+              const Text(
+                '가능 시간 히트맵',
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 15,
+                  color: AppTheme.chocolateDark,
+                ),
+              ),
               const Spacer(),
               _Legend(maxCount: maxCount),
             ],
           ),
           const SizedBox(height: 12),
 
-          // Best 배너
+          // ── Best 추천 카드 ─────────────────────────────────
           if (result.bestSlots.isNotEmpty)
-            _BestSlotBanner(room: room, result: result),
+            _BestSlotCard(
+              room: room,
+              result: result,
+              bestMembers: _bestMembers(),
+            ),
 
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
 
-          // 그리드
+          // ── 히트맵 그리드 ──────────────────────────────────
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Column(
@@ -96,7 +116,7 @@ class AvailabilityHeatmap extends StatelessWidget {
                     SizedBox(width: _kLabelW),
                     ...List.generate(days, (d) {
                       final date = room.dateStart.add(Duration(days: d));
-                      final wd = weekdays[date.weekday % 7];
+                      final wd = _weekdays[date.weekday % 7];
                       final isWeekend = date.weekday == DateTime.saturday ||
                           date.weekday == DateTime.sunday;
                       return SizedBox(
@@ -105,17 +125,24 @@ class AvailabilityHeatmap extends StatelessWidget {
                           children: [
                             Text(
                               '${date.month}/${date.day}',
-                              style: const TextStyle(
-                                  fontSize: 10, fontWeight: FontWeight.bold),
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w600,
+                                color: isWeekend
+                                    ? AppTheme.dustyPink
+                                    : AppTheme.chocolateDark.withValues(alpha: 0.6),
+                              ),
                               textAlign: TextAlign.center,
                             ),
                             Text(
                               wd,
                               style: TextStyle(
                                 fontSize: 9,
-                                color: isWeekend ? Colors.red : Colors.grey,
+                                color: isWeekend
+                                    ? AppTheme.dustyPink
+                                    : Colors.grey[500],
                                 fontWeight: isWeekend
-                                    ? FontWeight.bold
+                                    ? FontWeight.w700
                                     : FontWeight.normal,
                               ),
                               textAlign: TextAlign.center,
@@ -148,10 +175,12 @@ class AvailabilityHeatmap extends StatelessWidget {
                                   padding: const EdgeInsets.only(right: 6),
                                   child: Text(
                                     '${hour.toString().padLeft(2, '0')}:00',
-                                    style: const TextStyle(
-                                        fontSize: 11,
-                                        color: Colors.black54,
-                                        fontWeight: FontWeight.w500),
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: AppTheme.chocolateDark
+                                          .withValues(alpha: 0.55),
+                                      fontWeight: FontWeight.w600,
+                                    ),
                                   ),
                                 ),
                               )
@@ -184,7 +213,7 @@ class AvailabilityHeatmap extends StatelessWidget {
   }
 }
 
-// ─── Heat Cell ─────────────────────────────────────────────────
+// ─── 히트 셀 ───────────────────────────────────────────────────────────────
 
 class _HeatCell extends StatelessWidget {
   final int count;
@@ -199,18 +228,22 @@ class _HeatCell extends StatelessWidget {
     this.onTap,
   });
 
+  /// AppTheme.heatmapGradient: cream → blush → mid-pink → dustyPink → chocolate
   Color _cellColor() {
-    if (count == 0) return const Color(0xFFEEEEEE);
-    if (isBest) return const Color(0xFFFFD54F);
+    if (count == 0) return const Color(0xFFF0E8E0); // 빈 셀: 따뜻한 크림
+    final gradient = AppTheme.heatmapGradient;
     final ratio = maxCount > 1 ? (count - 1) / (maxCount - 1) : 1.0;
-    return Color.lerp(const Color(0xFFBBDEFB), AppTheme.primary, ratio)!;
+    final scaled = ratio * (gradient.length - 1);
+    final lo = scaled.floor().clamp(0, gradient.length - 2);
+    final hi = lo + 1;
+    return Color.lerp(gradient[lo], gradient[hi], scaled - lo)!;
   }
 
   @override
   Widget build(BuildContext context) {
     final color = _cellColor();
     final ratio = maxCount > 1 ? (count - 1) / (maxCount - 1) : 1.0;
-    final textWhite = count > 0 && !isBest && ratio > 0.55;
+    final textWhite = count > 0 && ratio > 0.6;
 
     return GestureDetector(
       onTap: onTap,
@@ -220,16 +253,24 @@ class _HeatCell extends StatelessWidget {
         margin: const EdgeInsets.all(1),
         decoration: BoxDecoration(
           color: color,
-          borderRadius: BorderRadius.circular(5),
+          borderRadius: BorderRadius.circular(6),
+          // best 슬롯: 테두리로 강조
+          border: isBest
+              ? Border.all(
+                  color: AppTheme.chocolateDark.withValues(alpha: 0.55),
+                  width: 1.5)
+              : null,
         ),
         child: count > 0
             ? Center(
                 child: Text(
                   '$count',
                   style: TextStyle(
-                    fontSize: 12,
-                    color: textWhite ? Colors.white : Colors.black87,
-                    fontWeight: FontWeight.bold,
+                    fontSize: 11,
+                    color: textWhite
+                        ? Colors.white
+                        : AppTheme.chocolateDark.withValues(alpha: 0.8),
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               )
@@ -239,7 +280,7 @@ class _HeatCell extends StatelessWidget {
   }
 }
 
-// ─── Legend ────────────────────────────────────────────────────
+// ─── 범례 ──────────────────────────────────────────────────────────────────
 
 class _Legend extends StatelessWidget {
   final int maxCount;
@@ -247,52 +288,35 @@ class _Legend extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final gradient = AppTheme.heatmapGradient;
     return Row(
       children: [
-        const Text('낮음', style: TextStyle(fontSize: 10, color: Colors.grey)),
+        Text('낮음', style: TextStyle(fontSize: 10, color: Colors.grey[500])),
         const SizedBox(width: 4),
-        ...List.generate(5, (i) {
-          final ratio = i / 4;
+        ...List.generate(gradient.length, (i) {
           return Container(
-            width: 14,
-            height: 14,
+            width: 13,
+            height: 13,
             margin: const EdgeInsets.symmetric(horizontal: 1),
             decoration: BoxDecoration(
-              color: Color.lerp(
-                  const Color(0xFFBBDEFB), AppTheme.primary, ratio),
+              color: gradient[i],
               borderRadius: BorderRadius.circular(3),
             ),
           );
         }),
         const SizedBox(width: 4),
         Text('$maxCount명',
-            style: const TextStyle(fontSize: 10, color: Colors.grey)),
-        const SizedBox(width: 8),
-        Container(
-          width: 14,
-          height: 14,
-          decoration: BoxDecoration(
-            color: const Color(0xFFFFD54F),
-            borderRadius: BorderRadius.circular(3),
-          ),
-        ),
-        const SizedBox(width: 4),
-        const Text('Best',
-            style: TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.bold,
-                color: Colors.amber)),
+            style: TextStyle(fontSize: 10, color: Colors.grey[500])),
       ],
     );
   }
 }
 
-// ─── Best Slot Banner ──────────────────────────────────────────
+// ─── Best 슬롯 추천 카드 ────────────────────────────────────────────────────
 
-/// 연속된 best 슬롯을 시간 구간으로 병합 (최대 3개 반환)
+/// 연속된 best 슬롯을 시간 구간으로 병합 (최대 3개)
 List<String> _bestSlotRanges(RoomModel room, List<int> bestSlots) {
   if (bestSlots.isEmpty) return [];
-
   final sorted = [...bestSlots]..sort();
   final slotsPerDay =
       ((room.dayEndHour - room.dayStartHour) * 60) ~/ room.slotMinutes;
@@ -301,7 +325,6 @@ List<String> _bestSlotRanges(RoomModel room, List<int> bestSlots) {
         room.dateStart, room.dayStartHour, room.slotMinutes, idx,
         dayEndHour: room.dayEndHour,
       );
-
   String fmtEnd(DateTime dt) =>
       (dt.hour == 0 && dt.minute == 0) ? '24:00' : AppDateUtils.formatTime(dt);
 
@@ -331,48 +354,89 @@ List<String> _bestSlotRanges(RoomModel room, List<int> bestSlots) {
     }
   }
   emit();
-
   return ranges.take(3).toList();
 }
 
-class _BestSlotBanner extends StatelessWidget {
+class _BestSlotCard extends StatelessWidget {
   final RoomModel room;
   final RoomResult result;
+  final List<RoomMember> bestMembers;
 
-  const _BestSlotBanner({required this.room, required this.result});
+  const _BestSlotCard({
+    required this.room,
+    required this.result,
+    required this.bestMembers,
+  });
 
   @override
   Widget build(BuildContext context) {
     final bestTimes = _bestSlotRanges(room, result.bestSlots);
 
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
       decoration: BoxDecoration(
-        color: AppTheme.secondary.withAlpha(26),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppTheme.secondary.withAlpha(77)),
+        color: const Color(0xFFF5EDE3),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: AppTheme.dustyPink.withValues(alpha: 0.35),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
+          // 헤더: 아이콘 + 제목 + 아바타 스택
+          Row(
             children: [
-              Icon(Icons.star, color: AppTheme.secondary, size: 16),
-              SizedBox(width: 4),
-              Text(
-                '가장 많이 겹치는 Best 시간',
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: AppTheme.dustyPink.withValues(alpha: 0.18),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.schedule_rounded,
+                  color: AppTheme.dustyPinkDark,
+                  size: 15,
+                ),
+              ),
+              const SizedBox(width: 8),
+              const Text(
+                '가장 많이 겹치는 시간',
                 style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: AppTheme.secondary,
+                  fontWeight: FontWeight.w700,
+                  color: AppTheme.chocolateDark,
                   fontSize: 13,
                 ),
               ),
+              const Spacer(),
+              if (bestMembers.isNotEmpty) _AvatarStack(members: bestMembers),
             ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 10),
+          // 시간 범위 목록
           ...bestTimes.map((t) => Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: Text('• $t', style: const TextStyle(fontSize: 13)),
+                padding: const EdgeInsets.only(top: 4),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 6,
+                      height: 6,
+                      margin: const EdgeInsets.only(right: 8),
+                      decoration: const BoxDecoration(
+                        color: AppTheme.dustyPink,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    Text(
+                      t,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: AppTheme.chocolateDark,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
               )),
         ],
       ),
@@ -380,7 +444,60 @@ class _BestSlotBanner extends StatelessWidget {
   }
 }
 
-// ─── Slot Members Sheet ────────────────────────────────────────
+// ─── 아바타 스택 ────────────────────────────────────────────────────────────
+
+class _AvatarStack extends StatelessWidget {
+  final List<RoomMember> members;
+  const _AvatarStack({required this.members});
+
+  @override
+  Widget build(BuildContext context) {
+    final visible = members.take(4).toList();
+    const avatarR = 13.0;
+    const overlap = 18.0;
+    final w = overlap * (visible.length - 1) + avatarR * 2;
+
+    return SizedBox(
+      width: max(w, avatarR * 2),
+      height: avatarR * 2,
+      child: Stack(
+        children: List.generate(visible.length, (i) {
+          final m = visible[i];
+          return Positioned(
+            left: i * overlap,
+            child: Container(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: const Color(0xFFF5EDE3), width: 1.5),
+              ),
+              child: CircleAvatar(
+                radius: avatarR,
+                backgroundColor: AppTheme.dustyPink.withValues(alpha: 0.3),
+                backgroundImage: m.photoUrl != null
+                    ? NetworkImage(m.photoUrl!)
+                    : null,
+                child: m.photoUrl == null
+                    ? Text(
+                        m.displayName.isNotEmpty
+                            ? m.displayName[0].toUpperCase()
+                            : '?',
+                        style: const TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.chocolateDark,
+                        ),
+                      )
+                    : null,
+              ),
+            ),
+          );
+        }),
+      ),
+    );
+  }
+}
+
+// ─── 슬롯 멤버 바텀시트 ────────────────────────────────────────────────────
 
 class _SlotMembersSheet extends StatelessWidget {
   final DateTime startTime;
@@ -401,7 +518,7 @@ class _SlotMembersSheet extends StatelessWidget {
 
     return SafeArea(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -410,9 +527,9 @@ class _SlotMembersSheet extends StatelessWidget {
               child: Container(
                 width: 36,
                 height: 4,
-                margin: const EdgeInsets.only(bottom: 12),
+                margin: const EdgeInsets.only(bottom: 16),
                 decoration: BoxDecoration(
-                  color: Colors.grey[300],
+                  color: const Color(0xFFEDD9D0),
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -420,33 +537,54 @@ class _SlotMembersSheet extends StatelessWidget {
             Text(
               '${AppDateUtils.displayDate(startTime)}  '
               '${AppDateUtils.formatTime(startTime)} ~ $endStr',
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+              style: const TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: 15,
+                color: AppTheme.chocolateDark,
+              ),
             ),
             const SizedBox(height: 4),
             Text(
               '${members.length}명 가능',
-              style: TextStyle(color: Colors.grey[600], fontSize: 13),
+              style: TextStyle(
+                color: Colors.grey[500],
+                fontSize: 13,
+              ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             if (members.isEmpty)
               Text('가능한 멤버가 없어요',
-                  style: TextStyle(color: Colors.grey[500]))
+                  style: TextStyle(color: Colors.grey[400]))
             else
               Wrap(
                 spacing: 8,
-                runSpacing: 4,
+                runSpacing: 6,
                 children: members
                     .map((m) => Chip(
                           avatar: CircleAvatar(
+                            backgroundColor:
+                                AppTheme.dustyPink.withValues(alpha: 0.2),
                             backgroundImage: m.photoUrl != null
                                 ? NetworkImage(m.photoUrl!)
                                 : null,
                             child: m.photoUrl == null
-                                ? const Icon(Icons.person, size: 14)
+                                ? Text(
+                                    m.displayName.isNotEmpty
+                                        ? m.displayName[0].toUpperCase()
+                                        : '?',
+                                    style: const TextStyle(
+                                        fontSize: 11,
+                                        color: AppTheme.chocolateDark),
+                                  )
                                 : null,
                           ),
-                          label: Text(m.displayName,
-                              style: const TextStyle(fontSize: 13)),
+                          label: Text(
+                            m.displayName,
+                            style: const TextStyle(fontSize: 13),
+                          ),
+                          backgroundColor: Colors.white,
+                          side: BorderSide(
+                              color: const Color(0xFFEDD9D0).withValues(alpha: 0.6)),
                           materialTapTargetSize:
                               MaterialTapTargetSize.shrinkWrap,
                           padding:
@@ -454,7 +592,7 @@ class _SlotMembersSheet extends StatelessWidget {
                         ))
                     .toList(),
               ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 4),
           ],
         ),
       ),

@@ -9,16 +9,18 @@ import '../../../../core/theme/app_theme.dart';
 import '../../utils/recurrence.dart';
 
 const int _kMaxLanes = 3;
-const int _kInitialPage = 1200; // 앞/뒤 100년 여유
+const int _kInitialPage = 1200;
 
 class CustomMonthCalendar extends ConsumerStatefulWidget {
   final void Function(DateTime date) onDayTap;
   final void Function(DateTime date) onDayLongPress;
+  final void Function(DateTime month)? onMonthChanged;
 
   const CustomMonthCalendar({
     super.key,
     required this.onDayTap,
     required this.onDayLongPress,
+    this.onMonthChanged,
   });
 
   @override
@@ -30,7 +32,6 @@ class _CustomMonthCalendarState extends ConsumerState<CustomMonthCalendar> {
   late DateTime _focusedMonth;
   late PageController _pageCtrl;
 
-  // year → { date → localName }
   final Map<int, Map<DateTime, String>> _holidayCache = {};
 
   @override
@@ -112,7 +113,6 @@ class _CustomMonthCalendarState extends ConsumerState<CustomMonthCalendar> {
     }
 
     _fetchHolidays(month.year + 1);
-
     final holidays = _holidaysForMonth(month);
 
     return Column(
@@ -143,67 +143,35 @@ class _CustomMonthCalendarState extends ConsumerState<CustomMonthCalendar> {
 
     return Column(
       children: [
-        // ── Month navigation ──────────────────────────────────
-        SizedBox(
-          height: 44,
-          child: Row(
-            children: [
-              IconButton(
-                icon: const Icon(Icons.chevron_left),
-                visualDensity: VisualDensity.compact,
-                onPressed: () => _pageCtrl.previousPage(
-                  duration: const Duration(milliseconds: 300),
-                  curve: Curves.easeInOut,
-                ),
-              ),
-              Expanded(
-                child: Text(
-                  '${_focusedMonth.year}년 ${_focusedMonth.month}월',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                      fontSize: 17, fontWeight: FontWeight.bold),
-                ),
-              ),
-              IconButton(
-                icon: const Icon(Icons.chevron_right),
-                visualDensity: VisualDensity.compact,
-                onPressed: () => _pageCtrl.nextPage(
-                  duration: const Duration(milliseconds: 300),
-                  curve: Curves.easeInOut,
-                ),
-              ),
-            ],
-          ),
-        ),
-
-        // ── Weekday header ────────────────────────────────────
+        // ── 요일 헤더 ─────────────────────────────────────────
         Padding(
-          padding: const EdgeInsets.only(bottom: 2),
+          padding: const EdgeInsets.only(bottom: 4, top: 2),
           child: Row(
             children: ['일', '월', '화', '수', '목', '금', '토']
                 .asMap()
                 .entries
                 .map((e) {
               final color = e.key == 0
-                  ? Colors.red[400]!
+                  ? AppTheme.dustyPink
                   : e.key == 6
-                      ? Colors.blue[400]!
-                      : Colors.grey[600]!;
+                      ? AppTheme.plumAccent
+                      : Colors.grey[500]!;
               return Expanded(
                 child: Text(
                   e.value,
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: color),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: color,
+                  ),
                 ),
               );
             }).toList(),
           ),
         ),
 
-        // ── Month grid (좌우 스와이프로 월 이동) ─────────────
+        // ── 월 그리드 (스와이프로 월 이동) ───────────────────
         Expanded(
           child: PageView.builder(
             controller: _pageCtrl,
@@ -212,6 +180,7 @@ class _CustomMonthCalendarState extends ConsumerState<CustomMonthCalendar> {
                 _focusedMonth = _pageToMonth(page);
                 _fetchHolidays(_focusedMonth.year);
               });
+              widget.onMonthChanged?.call(_focusedMonth);
             },
             itemBuilder: (context, page) => _buildMonthGrid(
               page,
@@ -279,7 +248,6 @@ class _WeekRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final weekEvents = events.where(_overlapsWeek).toList();
 
-    // Longer events take lane priority
     weekEvents.sort((a, b) {
       final aD = _d(a.end).difference(_d(a.start)).inDays;
       final bD = _d(b.end).difference(_d(b.start)).inDays;
@@ -287,7 +255,6 @@ class _WeekRow extends StatelessWidget {
       return a.start.compareTo(b.start);
     });
 
-    // Lane allocation
     final eventLane = <String, int>{};
     final laneColUsed = <int, Set<int>>{};
 
@@ -308,7 +275,6 @@ class _WeekRow extends StatelessWidget {
       laneColUsed[lane] = (laneColUsed[lane] ?? {})..addAll(cols);
     }
 
-    // Find today and selected column indices
     int todayCol = -1;
     int selectedCol = -1;
     for (int i = 0; i < 7; i++) {
@@ -322,7 +288,6 @@ class _WeekRow extends StatelessWidget {
       final totalH = constraints.maxHeight;
       final cellW = totalW / 7;
 
-      // 셀 높이에 비례해 날짜 영역/레인 높이를 결정 (작은 셀에서도 오버플로우 방지)
       const laneGap = 1.0;
       final dateAreaH = (totalH * 0.38).clamp(22.0, 28.0);
       final availH = totalH - dateAreaH;
@@ -332,17 +297,17 @@ class _WeekRow extends StatelessWidget {
       return Stack(
         clipBehavior: Clip.hardEdge,
         children: [
-          // ── Selected day column grey background ──────────
+          // ── 선택 날짜 열 배경 ─────────────────────────────
           if (selectedCol >= 0 && selectedCol != todayCol)
             Positioned(
               left: selectedCol * cellW,
               top: 0,
               width: cellW,
               height: totalH,
-              child: Container(color: Colors.grey.withValues(alpha: 0.12)),
+              child: Container(color: Colors.grey.withValues(alpha: 0.10)),
             ),
 
-          // ── Today column background shading ───────────────
+          // ── 오늘 열 배경 (매우 연한 초코 틴트) ──────────
           if (todayCol >= 0)
             Positioned(
               left: todayCol * cellW,
@@ -350,26 +315,26 @@ class _WeekRow extends StatelessWidget {
               width: cellW,
               height: totalH,
               child: Container(
-                color: AppTheme.primary.withValues(alpha: 0.07),
+                color: AppTheme.chocolateDark.withValues(alpha: 0.05),
               ),
             ),
 
-          // ── Top border ────────────────────────────────────
+          // ── 상단 테두리 ───────────────────────────────────
           Positioned(
             top: 0, left: 0, right: 0,
-            child: Container(height: 0.5, color: Colors.grey[300]),
+            child: Container(height: 0.5, color: const Color(0xFFEDD9D0)),
           ),
 
-          // ── Vertical dividers ─────────────────────────────
+          // ── 세로 구분선 ───────────────────────────────────
           ...List.generate(
             7,
             (i) => Positioned(
               top: 0, bottom: 0, left: i * cellW,
-              child: Container(width: 0.5, color: Colors.grey[200]),
+              child: Container(width: 0.5, color: const Color(0xFFF0E8E0)),
             ),
           ),
 
-          // ── Day tap areas + date numbers ──────────────────
+          // ── 날짜 탭 영역 + 날짜 숫자 ─────────────────────
           Row(
             children: List.generate(7, (i) {
               final day = weekStart.add(Duration(days: i));
@@ -380,16 +345,15 @@ class _WeekRow extends StatelessWidget {
               final isSun = i == 0;
               final isSat = i == 6;
 
-              // 날짜 숫자 색상: 공휴일/일요일=빨강, 토요일=파랑, 기타=검정 (오늘은 볼드만)
               Color numColor;
               if (!inMonth) {
-                numColor = Colors.grey[350]!;
+                numColor = const Color(0xFFCEC5BE);
               } else if (isSun || isHoliday) {
-                numColor = Colors.red[400]!;
+                numColor = AppTheme.dustyPink;
               } else if (isSat) {
-                numColor = Colors.blue[400]!;
+                numColor = AppTheme.plumAccent;
               } else {
-                numColor = Colors.black87;
+                numColor = AppTheme.chocolateDark.withValues(alpha: 0.85);
               }
 
               return Expanded(
@@ -402,32 +366,36 @@ class _WeekRow extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        const SizedBox(height: 2),
-                        // 날짜 숫자 (오늘=굵게)
+                        const SizedBox(height: 3),
+                        // 오늘: 초코 원형 배경 + 흰 텍스트
                         Container(
-                          width: 20,
-                          height: 20,
+                          width: 22,
+                          height: 22,
                           alignment: Alignment.center,
+                          decoration: isToday
+                              ? const BoxDecoration(
+                                  color: AppTheme.chocolateDark,
+                                  shape: BoxShape.circle,
+                                )
+                              : null,
                           child: Text(
                             '${day.day}',
                             style: TextStyle(
                               fontSize: 12,
-                              fontWeight: isToday
-                                  ? FontWeight.bold
-                                  : FontWeight.w500,
-                              color: numColor,
+                              fontWeight: isToday ? FontWeight.w700 : FontWeight.w500,
+                              color: isToday ? Colors.white : numColor,
                             ),
                           ),
                         ),
-                        // 공휴일 이름 (날짜 영역이 충분할 때만)
+                        // 공휴일 이름
                         if (isHoliday && dateAreaH >= 26.0)
                           SizedBox(
                             width: cellW - 2,
                             child: Text(
                               holiday,
-                              style: TextStyle(
+                              style: const TextStyle(
                                 fontSize: 7,
-                                color: Colors.red[400],
+                                color: AppTheme.dustyPink,
                                 height: 1.1,
                               ),
                               textAlign: TextAlign.center,
@@ -443,7 +411,7 @@ class _WeekRow extends StatelessWidget {
             }),
           ),
 
-          // ── Event bars: IgnorePointer로 탭을 날짜 영역에 전달 ──
+          // ── 이벤트 바 ─────────────────────────────────────
           Positioned.fill(
             child: IgnorePointer(
               child: Stack(
@@ -480,10 +448,10 @@ class _WeekRow extends StatelessWidget {
                         color: color,
                         borderRadius: BorderRadius.horizontal(
                           left: startsHere
-                              ? const Radius.circular(3)
+                              ? const Radius.circular(5)
                               : Radius.zero,
                           right: endsHere
-                              ? const Radius.circular(3)
+                              ? const Radius.circular(5)
                               : Radius.zero,
                         ),
                       ),
@@ -495,7 +463,7 @@ class _WeekRow extends StatelessWidget {
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 10,
-                                fontWeight: FontWeight.w500,
+                                fontWeight: FontWeight.w600,
                                 height: 1.1,
                               ),
                               overflow: TextOverflow.ellipsis,
