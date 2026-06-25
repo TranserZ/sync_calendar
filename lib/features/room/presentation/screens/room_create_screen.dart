@@ -3,8 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/room_provider.dart';
 import '../../../../data/models/room_model.dart';
 import '../../../../core/theme/app_theme.dart';
-import '../../../../core/constants/app_constants.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
+import '../../../auth/presentation/providers/user_prefs_provider.dart';
 import 'room_availability_edit_screen.dart';
 
 class RoomCreateScreen extends ConsumerStatefulWidget {
@@ -19,12 +19,21 @@ class _RoomCreateScreenState extends ConsumerState<RoomCreateScreen> {
   final _nameCtrl = TextEditingController();
   DateTime _dateStart = DateTime.now();
   DateTime _dateEnd = DateTime.now().add(const Duration(days: 6));
-  int _dayStartHour = AppConstants.defaultDayStartHour;
-  int _dayEndHour = AppConstants.defaultDayEndHour;
-  int _slotMinutes = AppConstants.defaultSlotMinutes;
+  late int _dayStartHour;
+  late int _dayEndHour;
+  late int _slotMinutes;
   bool _creating = false;
 
   static const _weekdays = ['일', '월', '화', '수', '목', '금', '토'];
+
+  @override
+  void initState() {
+    super.initState();
+    final prefs = ref.read(userPrefsProvider);
+    _dayStartHour = prefs.dayStartHour;
+    _dayEndHour = prefs.dayEndHour;
+    _slotMinutes = prefs.slotMinutes;
+  }
 
   @override
   void dispose() {

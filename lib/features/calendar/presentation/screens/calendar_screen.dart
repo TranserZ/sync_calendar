@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:hive/hive.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../../../data/models/category_model.dart';
+import '../../../../core/constants/app_constants.dart';
 import '../providers/calendar_provider.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../widgets/custom_month_calendar.dart';
@@ -23,7 +26,47 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   int _selectedIndex = 0;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeShowSurveyPopup());
+  }
+
+  void _maybeShowSurveyPopup() {
+    final box = Hive.box(AppConstants.userBox);
+    final now = DateTime.now();
+    final today =
+        '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    final dismissed = box.get('survey_dismissed_date') as String?;
+    if (dismissed == today || !mounted) return;
+
+    showDialog(
+      context: context,
+      barrierDismissible: true,
+      builder: (_) => _SurveyDialog(
+        onDismissToday: () => box.put('survey_dismissed_date', today),
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
+    // 로그인 전 저장된 초대 코드가 있으면 RoomJoinScreen으로 이동
+    ref.listen(pendingRoomCodeProvider, (_, code) {
+      if (code != null && code.isNotEmpty && mounted) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          ref.read(pendingRoomCodeProvider.notifier).clear();
+          setState(() => _selectedIndex = 1);
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => RoomJoinScreen(initialCode: code),
+            ),
+          );
+        });
+      }
+    });
+
     return Scaffold(
       backgroundColor: AppTheme.cream,
       body: IndexedStack(
@@ -363,6 +406,141 @@ class _RoomSpeedDialState extends State<_RoomSpeedDial> {
     );
   }
 }
+
+// ─── 설문 팝업 ────────────────────────────────────────────────────────────────
+
+class _SurveyDialog extends StatelessWidget {
+  final VoidCallback onDismissToday;
+  const _SurveyDialog({required this.onDismissToday});
+
+  static const _surveyUrl = 'https://forms.gle/XxRLRcLKAvbXAi1K7';
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      backgroundColor: AppTheme.cream,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 28, 24, 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 60,
+              height: 60,
+              decoration: BoxDecoration(
+                color: AppTheme.dustyPink.withValues(alpha: 0.12),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.edit_note_rounded,
+                size: 30,
+                color: AppTheme.dustyPinkDark,
+              ),
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              '잠깐, 의견을 들려주세요!',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+                color: AppTheme.chocolateDark,
+              ),
+            ),
+            const SizedBox(height: 14),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _BulletRow(Icons.timer_outlined, '소요 시간: 약 3~4분'),
+                  SizedBox(height: 8),
+                  _BulletRow(
+                    Icons.card_giftcard_rounded,
+                    '응답자 중 10명 추첨\n→ 메가커피 아메리카노 쿠폰 증정 ☕',
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 20),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                onPressed: () async {
+                  final uri = Uri.parse(_surveyUrl);
+                  if (await canLaunchUrl(uri)) {
+                    await launchUrl(uri, mode: LaunchMode.externalApplication);
+                  }
+                  if (context.mounted) Navigator.pop(context);
+                },
+                child: const Text('설문 참여하기'),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                TextButton(
+                  onPressed: () {
+                    onDismissToday();
+                    Navigator.pop(context);
+                  },
+                  style: TextButton.styleFrom(
+                    foregroundColor: Colors.grey[500],
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: const Text(
+                    '오늘 하루 그만보기',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _BulletRow extends StatelessWidget {
+  final IconData icon;
+  final String text;
+  const _BulletRow(this.icon, this.text);
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 16, color: AppTheme.dustyPinkDark),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            text,
+            style: TextStyle(
+              fontSize: 13,
+              color: Colors.grey[700],
+              height: 1.45,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+// ─── 스피드다이얼 아이템 ──────────────────────────────────────────────────────
 
 class _DialItem extends StatelessWidget {
   final String heroTag;

@@ -45,7 +45,6 @@ class _RoomDetailBodyState extends ConsumerState<_RoomDetailBody> {
   Future<void> _onMenuSelected(String value) async {
     final room = widget.room;
     final notifier = ref.read(roomNotifierProvider.notifier);
-    // context를 async gap 이전에 캡처
     final navigator = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
 
@@ -65,17 +64,17 @@ class _RoomDetailBodyState extends ConsumerState<_RoomDetailBody> {
         );
 
       case 'leave':
-        // 첫진입 감지 차단: 스트림 업데이트로 인해 편집 화면이 잘못 push되는 것 방지
         _checkedFirstEntry = true;
-        final ok = await _confirmDialog('방 나가기', '방에서 나가면 내 가능 시간 데이터도 삭제됩니다.\n나가시겠어요?');
+        final ok = await _confirmDialog(
+            '방 나가기', '방에서 나가면 내 가능 시간 데이터도 삭제됩니다.\n나가시겠어요?');
         if (!ok || !mounted) return;
         await notifier.leaveRoom(room.id);
         if (mounted) navigator.pop();
 
       case 'delete':
-        // 첫진입 감지 차단: 삭제 직후 스트림이 빈 목록을 emit해도 편집 화면 push 안 됨
         _checkedFirstEntry = true;
-        final ok = await _confirmDialog('방 삭제', '방을 삭제하면 모든 멤버 데이터가 삭제됩니다.\n정말 삭제하시겠어요?');
+        final ok = await _confirmDialog(
+            '방 삭제', '방을 삭제하면 모든 멤버 데이터가 삭제됩니다.\n정말 삭제하시겠어요?');
         if (!ok || !mounted) return;
         await notifier.deleteRoom(room.id);
         if (mounted) navigator.pop();
@@ -134,10 +133,13 @@ class _RoomDetailBodyState extends ConsumerState<_RoomDetailBody> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(room.name),
+        title: Text(
+          room.name,
+          style: const TextStyle(fontWeight: FontWeight.w700),
+        ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.share),
+            icon: const Icon(Icons.share_rounded),
             onPressed: () => _shareRoom(context, room.id),
           ),
           PopupMenuButton<String>(
@@ -146,7 +148,7 @@ class _RoomDetailBodyState extends ConsumerState<_RoomDetailBody> {
               const PopupMenuItem(
                 value: 'edit',
                 child: ListTile(
-                  leading: Icon(Icons.edit_calendar),
+                  leading: Icon(Icons.edit_calendar_rounded),
                   title: Text('내 가능 시간 편집'),
                   dense: true,
                   contentPadding: EdgeInsets.zero,
@@ -155,7 +157,7 @@ class _RoomDetailBodyState extends ConsumerState<_RoomDetailBody> {
               const PopupMenuItem(
                 value: 'refresh',
                 child: ListTile(
-                  leading: Icon(Icons.sync),
+                  leading: Icon(Icons.sync_rounded),
                   title: Text('내 가능 시간 새로고침'),
                   dense: true,
                   contentPadding: EdgeInsets.zero,
@@ -166,7 +168,7 @@ class _RoomDetailBodyState extends ConsumerState<_RoomDetailBody> {
                 value: isOwner ? 'delete' : 'leave',
                 child: ListTile(
                   leading: Icon(
-                    isOwner ? Icons.delete_forever : Icons.exit_to_app,
+                    isOwner ? Icons.delete_forever_rounded : Icons.exit_to_app_rounded,
                     color: Colors.red,
                   ),
                   title: Text(
@@ -189,7 +191,10 @@ class _RoomDetailBodyState extends ConsumerState<_RoomDetailBody> {
             child: membersAsync.when(
               loading: () => const SizedBox.shrink(),
               error: (_, _) => const SizedBox.shrink(),
-              data: (members) => _MembersSection(members: members),
+              data: (members) => _MembersSection(
+                members: members,
+                availabilities: availabilitiesAsync.value ?? [],
+              ),
             ),
           ),
 
@@ -202,16 +207,7 @@ class _RoomDetailBodyState extends ConsumerState<_RoomDetailBody> {
               error: (_, _) => const SizedBox.shrink(),
               data: (result) {
                 if (result == null) {
-                  return const Padding(
-                    padding: EdgeInsets.all(32),
-                    child: Center(
-                      child: Text(
-                        '아직 응답한 멤버가 없어요.\n가능한 시간을 입력해 주세요.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: Colors.grey),
-                      ),
-                    ),
-                  );
+                  return const _EmptyHeatmapPlaceholder();
                 }
                 return AvailabilityHeatmap(
                   room: room,
@@ -244,39 +240,66 @@ class _RoomDetailBodyState extends ConsumerState<_RoomDetailBody> {
   }
 }
 
+// ─── 방 정보 카드 ─────────────────────────────────────────────────────────────
+
 class _RoomInfoCard extends StatelessWidget {
   final RoomModel room;
   const _RoomInfoCard({required this.room});
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      margin: const EdgeInsets.all(16),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _InfoRow(
-              icon: Icons.date_range,
-              label: '기간',
-              value:
-                  '${AppDateUtils.displayDate(room.dateStart)} ~ ${AppDateUtils.displayDate(room.dateEnd)}',
+    final days = room.dateEnd.difference(room.dateStart).inDays + 1;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFEDD9D0)),
+      ),
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 4),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: AppTheme.dustyPink.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    '$days일간',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.dustyPinkDark,
+                    ),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 8),
-            _InfoRow(
-              icon: Icons.access_time,
-              label: '시간 범위',
-              value: '${room.dayStartHour}:00 ~ ${room.dayEndHour}:00',
-            ),
-            const SizedBox(height: 8),
-            _InfoRow(
-              icon: Icons.timer,
-              label: '단위',
-              value: '${room.slotMinutes}분',
-            ),
-          ],
-        ),
+          ),
+          _InfoRow(
+            icon: Icons.date_range_rounded,
+            label: '기간',
+            value:
+                '${AppDateUtils.displayDate(room.dateStart)} ~ ${AppDateUtils.displayDate(room.dateEnd)}',
+          ),
+          const Divider(height: 1, indent: 20, endIndent: 20, color: Color(0xFFF0E8E0)),
+          _InfoRow(
+            icon: Icons.schedule_rounded,
+            label: '시간',
+            value: '${room.dayStartHour}:00 ~ ${room.dayEndHour}:00',
+          ),
+          const Divider(height: 1, indent: 20, endIndent: 20, color: Color(0xFFF0E8E0)),
+          _InfoRow(
+            icon: Icons.timelapse_rounded,
+            label: '단위',
+            value: '${room.slotMinutes}분',
+            isLast: true,
+          ),
+        ],
       ),
     );
   }
@@ -286,55 +309,240 @@ class _InfoRow extends StatelessWidget {
   final IconData icon;
   final String label;
   final String value;
+  final bool isLast;
 
-  const _InfoRow({required this.icon, required this.label, required this.value});
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Icon(icon, size: 18, color: AppTheme.primary),
-        const SizedBox(width: 8),
-        Text('$label  ', style: const TextStyle(color: Colors.grey, fontSize: 13)),
-        Expanded(
-          child: Text(value, style: const TextStyle(fontWeight: FontWeight.w500)),
-        ),
-      ],
-    );
-  }
-}
-
-class _MembersSection extends StatelessWidget {
-  final List<RoomMember> members;
-  const _MembersSection({required this.members});
+  const _InfoRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+    this.isLast = false,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: EdgeInsets.fromLTRB(20, 14, 20, isLast ? 18 : 14),
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: AppTheme.dustyPinkDark),
+          const SizedBox(width: 10),
+          SizedBox(
+            width: 36,
+            child: Text(
+              label,
+              style: TextStyle(
+                color: Colors.grey[500],
+                fontSize: 13,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              value,
+              style: const TextStyle(
+                fontWeight: FontWeight.w500,
+                fontSize: 14,
+                color: AppTheme.chocolateDark,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ─── 멤버 섹션 ────────────────────────────────────────────────────────────────
+
+class _MembersSection extends StatelessWidget {
+  final List<RoomMember> members;
+  final List<RoomAvailability> availabilities;
+
+  const _MembersSection({
+    required this.members,
+    required this.availabilities,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final respondedUids = availabilities.map((a) => a.uid).toSet();
+    final respondedCount = members.where((m) => respondedUids.contains(m.uid)).length;
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFEDD9D0)),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('멤버 ${members.length}명',
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            children: members
-                .map((m) => Chip(
-                      avatar: CircleAvatar(
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 14),
+            child: Row(
+              children: [
+                const Icon(Icons.people_rounded,
+                    size: 18, color: AppTheme.dustyPinkDark),
+                const SizedBox(width: 8),
+                Text(
+                  '멤버 ${members.length}명',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 15,
+                    color: AppTheme.chocolateDark,
+                  ),
+                ),
+                const Spacer(),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: respondedCount == members.length
+                        ? AppTheme.dustyPink.withValues(alpha: 0.12)
+                        : const Color(0xFFF0E8E0),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    '$respondedCount/${members.length} 응답',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: respondedCount == members.length
+                          ? AppTheme.dustyPinkDark
+                          : Colors.grey[500],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const Divider(height: 1, color: Color(0xFFF0E8E0)),
+          ...members.asMap().entries.map((entry) {
+            final idx = entry.key;
+            final m = entry.value;
+            final hasResponded = respondedUids.contains(m.uid);
+            final isLast = idx == members.length - 1;
+
+            return Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 20, vertical: 12),
+                  child: Row(
+                    children: [
+                      CircleAvatar(
+                        radius: 20,
+                        backgroundColor:
+                            AppTheme.dustyPink.withValues(alpha: 0.2),
                         backgroundImage: m.photoUrl != null
                             ? NetworkImage(m.photoUrl!)
                             : null,
                         child: m.photoUrl == null
-                            ? const Icon(Icons.person, size: 16)
+                            ? Text(
+                                m.displayName.isNotEmpty
+                                    ? m.displayName[0].toUpperCase()
+                                    : '?',
+                                style: const TextStyle(
+                                  color: AppTheme.chocolateDark,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 14,
+                                ),
+                              )
                             : null,
                       ),
-                      label: Text(m.displayName),
-                    ))
-                .toList(),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          m.displayName,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                            color: AppTheme.chocolateDark,
+                          ),
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: hasResponded
+                              ? AppTheme.dustyPink.withValues(alpha: 0.12)
+                              : const Color(0xFFF0E8E0),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(
+                          hasResponded ? '응답 완료' : '미응답',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: hasResponded
+                                ? AppTheme.dustyPinkDark
+                                : Colors.grey[500],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (!isLast)
+                  const Divider(
+                      height: 1,
+                      indent: 20,
+                      endIndent: 20,
+                      color: Color(0xFFF0E8E0)),
+              ],
+            );
+          }),
+          const SizedBox(height: 4),
+        ],
+      ),
+    );
+  }
+}
+
+// ─── 히트맵 빈 상태 ────────────────────────────────────────────────────────────
+
+class _EmptyHeatmapPlaceholder extends StatelessWidget {
+  const _EmptyHeatmapPlaceholder();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 24),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFEDD9D0)),
+      ),
+      child: Column(
+        children: [
+          Container(
+            width: 56,
+            height: 56,
+            decoration: BoxDecoration(
+              color: AppTheme.dustyPink.withValues(alpha: 0.10),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(Icons.bar_chart_rounded,
+                size: 28, color: AppTheme.dustyPinkDark),
           ),
           const SizedBox(height: 16),
+          const Text(
+            '아직 응답한 멤버가 없어요',
+            style: TextStyle(
+              fontWeight: FontWeight.w600,
+              fontSize: 15,
+              color: AppTheme.chocolateDark,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '가능한 시간을 입력해 주세요',
+            style: TextStyle(color: Colors.grey[500], fontSize: 13),
+          ),
         ],
       ),
     );
