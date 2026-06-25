@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -9,6 +10,7 @@ import 'features/auth/presentation/providers/auth_provider.dart';
 import 'features/auth/presentation/screens/login_screen.dart';
 import 'features/calendar/presentation/screens/calendar_screen.dart';
 import 'features/calendar/presentation/providers/calendar_provider.dart';
+import 'features/room/presentation/providers/room_provider.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -37,6 +39,19 @@ class SyncScheduleApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final authAsync = ref.watch(authStateProvider);
+
+    // 로그아웃 또는 계정 전환 시 캐시 초기화
+    ref.listen<AsyncValue<User?>>(authStateProvider, (prev, next) {
+      final prevUid = prev?.value?.uid;
+      final nextUid = next.value?.uid;
+      if (prevUid != null && prevUid != nextUid) {
+        Hive.box(AppConstants.eventsBox).clear();
+        Hive.box(AppConstants.categoriesBox).clear();
+        ref.invalidate(eventsStreamProvider);
+        ref.invalidate(categoriesStreamProvider);
+        ref.invalidate(myRoomsProvider);
+      }
+    });
 
     return MaterialApp(
       title: AppConstants.appName,

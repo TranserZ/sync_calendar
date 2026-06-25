@@ -32,18 +32,20 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   }
 
   void _maybeShowSurveyPopup() {
+    final uid = ref.read(currentUserProvider)?.uid ?? 'guest';
     final box = Hive.box(AppConstants.userBox);
     final now = DateTime.now();
     final today =
         '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
-    final dismissed = box.get('survey_dismissed_date') as String?;
+    final key = 'survey_dismissed_$uid';
+    final dismissed = box.get(key) as String?;
     if (dismissed == today || !mounted) return;
 
     showDialog(
       context: context,
       barrierDismissible: true,
       builder: (_) => _SurveyDialog(
-        onDismissToday: () => box.put('survey_dismissed_date', today),
+        onDismissToday: () => box.put(key, today),
       ),
     );
   }
