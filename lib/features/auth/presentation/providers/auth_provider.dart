@@ -1,6 +1,11 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+
+// 웹 OAuth 클라이언트 ID (google-services.json client_type:3)
+const _webClientId =
+    '910194844760-2j5djf9bi7ot1e7kg7andfrmja2qffsb.apps.googleusercontent.com';
 
 /// Stores an invite code entered on the login screen before authentication.
 /// Phase 3 will consume this in CalendarScreen to auto-navigate to RoomJoinScreen.
@@ -26,9 +31,20 @@ final authServiceProvider = Provider<AuthService>((ref) => AuthService());
 
 class AuthService {
   final FirebaseAuth _auth = FirebaseAuth.instance;
-  final GoogleSignIn _googleSignIn = GoogleSignIn();
+  final GoogleSignIn _googleSignIn = GoogleSignIn(
+    clientId: kIsWeb ? _webClientId : null,
+  );
 
   Future<UserCredential?> signInWithGoogle() async {
+    if (kIsWeb) {
+      // 웹: signInWithPopup 방식
+      final provider = GoogleAuthProvider()
+        ..addScope('email')
+        ..addScope('profile');
+      return _auth.signInWithPopup(provider);
+    }
+
+    // 모바일: 기존 방식
     final googleUser = await _googleSignIn.signIn();
     if (googleUser == null) return null;
     final googleAuth = await googleUser.authentication;
@@ -40,7 +56,8 @@ class AuthService {
   }
 
   Future<void> signOut() async {
-    await Future.wait([_auth.signOut(), _googleSignIn.signOut()]);
+    await _auth.signOut();
+    if (!kIsWeb) await _googleSignIn.signOut();
   }
 
   User? get currentUser => _auth.currentUser;

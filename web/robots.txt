@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://sync-calendar-4f262.web.app/sitemap.xml

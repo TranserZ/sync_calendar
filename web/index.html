@@ -1,36 +1,45 @@
 <!DOCTYPE html>
-<html>
+<html lang="ko">
 <head>
-  <!--
-    If you are serving your web app in a path other than the root, change the
-    href value below to reflect the base path you are serving from.
-
-    The path provided below has to start and end with a slash "/" in order for
-    it to work correctly.
-
-    For more details:
-    * https://developer.mozilla.org/en-US/docs/Web/HTML/Element/base
-
-    This is a placeholder for base href that will be replaced by the value of
-    the `--base-href` argument provided to `flutter build`.
-  -->
   <base href="$FLUTTER_BASE_HREF">
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="A new Flutter project.">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="google-site-verification" content="y6ABEg2dfnGE3sxECJ6j6UOuerY1x9u9rxkqBs_eYhc" />
+  <meta name="description" content="일정 공유 & 가용시간 조율 앱 — Sync Calendar">
+  <meta name="keywords" content="일정 공유, 가용시간, 스케줄 조율, 약속 잡기, sync calendar">
+  <meta name="theme-color" content="#3A2014">
 
-  <!-- iOS meta tags & icons -->
+  <!-- Open Graph (카카오톡·슬랙 링크 미리보기 포함) -->
+  <meta property="og:title" content="Sync Calendar">
+  <meta property="og:description" content="링크 하나로 팀 일정을 조율하세요. 가용시간 공유 & 최적 시간 추천.">
+  <meta property="og:image" content="https://sync-calendar-4f262.web.app/icons/Icon-512.png">
+  <meta property="og:url" content="https://sync-calendar-4f262.web.app/">
+  <meta property="og:type" content="website">
+
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="Sync Calendar">
+  <meta name="twitter:description" content="링크 하나로 팀 일정을 조율하세요.">
+  <meta name="twitter:image" content="https://sync-calendar-4f262.web.app/icons/Icon-512.png">
+
+  <!-- iOS -->
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="apple-mobile-web-app-title" content="sync_schedule">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Sync Calendar">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
 
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
 
-  <title>sync_schedule</title>
+  <title>Sync Calendar</title>
   <link rel="manifest" href="manifest.json">
+
+  <style>
+    /* 앱 로딩 전 배경색 일치 */
+    body { margin: 0; background-color: #FBF5EC; }
+  </style>
 </head>
 <body>
   <script src="flutter_bootstrap.js" async></script>
